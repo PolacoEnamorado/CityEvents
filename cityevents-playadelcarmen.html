@@ -1,0 +1,705 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CityEvents — Playa del Carmen</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3.19.0/dist/tabler-icons.min.css">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg-primary: #ffffff;
+    --bg-secondary: #f4f4f2;
+    --bg-tertiary: #ebebea;
+    --text-primary: #1a1a19;
+    --text-secondary: #6b6b68;
+    --border: rgba(0,0,0,0.11);
+    --border-strong: rgba(0,0,0,0.20);
+    --radius-md: 8px;
+    --radius-lg: 12px;
+    --blue: #0e7fa8;
+    --blue-dark: #0a6285;
+    --blue-bg: #e0f4fb;
+    --blue-text: #0a6285;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg-primary: #1e1e1c;
+      --bg-secondary: #2a2a28;
+      --bg-tertiary: #141412;
+      --text-primary: #f0efe8;
+      --text-secondary: #a0a09a;
+      --border: rgba(255,255,255,0.10);
+      --border-strong: rgba(255,255,255,0.18);
+      --blue-bg: #0c2e3a;
+      --blue-text: #5dc8e8;
+    }
+  }
+
+  html, body {
+    height: 100%; overflow: hidden;
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+    background: var(--bg-tertiary);
+    color: var(--text-primary);
+  }
+
+  .app { display: flex; flex-direction: column; height: 100dvh; }
+
+  /* ── Topbar ── */
+  .topbar {
+    background: var(--bg-primary);
+    border-bottom: 0.5px solid var(--border);
+    padding: 10px 16px;
+    display: flex; align-items: center; gap: 12px;
+    flex-shrink: 0; z-index: 1000;
+  }
+  .brand { display: flex; align-items: center; gap: 8px; }
+  .brand-icon {
+    width: 32px; height: 32px; border-radius: var(--radius-md);
+    background: var(--blue); display: flex; align-items: center; justify-content: center;
+  }
+  .brand-icon i { font-size: 18px; color: #fff; }
+  .brand h1 { font-size: 16px; font-weight: 600; letter-spacing: -0.3px; }
+  .brand small { font-size: 11px; color: var(--text-secondary); display: block; margin-top: -2px; }
+
+  .search-wrap { flex: 1; position: relative; max-width: 360px; }
+  .search-wrap input {
+    width: 100%; padding: 7px 12px 7px 34px;
+    border-radius: var(--radius-md); font-size: 13px;
+    border: 0.5px solid var(--border-strong);
+    background: var(--bg-secondary); color: var(--text-primary);
+    outline: none; transition: border-color .15s;
+  }
+  .search-wrap input:focus { border-color: var(--blue); }
+  .search-icon {
+    position: absolute; left: 10px; top: 50%;
+    transform: translateY(-50%); font-size: 15px;
+    color: var(--text-secondary); pointer-events: none;
+  }
+  .btn-add {
+    display: flex; align-items: center; gap: 5px;
+    padding: 7px 14px; border-radius: var(--radius-md);
+    font-size: 13px; font-weight: 500;
+    background: var(--blue); color: #fff;
+    border: none; cursor: pointer; transition: background .15s; white-space: nowrap;
+  }
+  .btn-add:hover { background: var(--blue-dark); }
+
+  /* ── Filters ── */
+  .filters {
+    background: var(--bg-primary);
+    border-bottom: 0.5px solid var(--border);
+    padding: 8px 16px;
+    display: flex; gap: 6px; align-items: center;
+    flex-wrap: wrap; flex-shrink: 0;
+  }
+  .filter-label { font-size: 12px; color: var(--text-secondary); margin-right: 2px; }
+  .chip {
+    padding: 4px 11px; border-radius: 20px; font-size: 12px;
+    border: 0.5px solid var(--border-strong); cursor: pointer;
+    background: var(--bg-primary); color: var(--text-secondary);
+    transition: all .15s; white-space: nowrap; font-family: inherit;
+  }
+  .chip:hover { border-color: var(--blue); color: var(--blue); }
+  .chip.active { background: var(--blue); color: #fff; border-color: var(--blue); }
+  .date-input {
+    padding: 5px 10px; border-radius: var(--radius-md);
+    font-size: 12px; border: 0.5px solid var(--border-strong);
+    color: var(--text-primary); background: var(--bg-primary); font-family: inherit;
+  }
+
+  /* ── Main ── */
+  .main { display: grid; grid-template-columns: 340px 1fr; flex: 1; overflow: hidden; }
+
+  /* ── Sidebar ── */
+  .sidebar {
+    background: var(--bg-primary);
+    border-right: 0.5px solid var(--border);
+    display: flex; flex-direction: column; overflow: hidden;
+  }
+  .sidebar-header {
+    padding: 10px 16px;
+    display: flex; justify-content: space-between; align-items: center;
+    border-bottom: 0.5px solid var(--border); flex-shrink: 0;
+  }
+  .sidebar-header strong { font-size: 13px; font-weight: 500; }
+  .sidebar-header span { font-size: 12px; color: var(--text-secondary); }
+  .event-list { overflow-y: auto; flex: 1; }
+  .event-list::-webkit-scrollbar { width: 4px; }
+  .event-list::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: 2px; }
+
+  .event-card {
+    padding: 12px 16px;
+    border-bottom: 0.5px solid var(--border);
+    cursor: pointer; transition: background .1s;
+  }
+  .event-card:hover { background: var(--bg-secondary); }
+  .event-card.selected { background: var(--bg-secondary); border-left: 3px solid var(--blue); }
+  .cat-dot {
+    width: 8px; height: 8px; border-radius: 50%;
+    display: inline-block; flex-shrink: 0; margin-top: 4px; margin-right: 6px;
+  }
+  .title-row { display: flex; align-items: flex-start; margin-bottom: 5px; }
+  .ev-title { font-size: 14px; font-weight: 500; flex: 1; line-height: 1.3; }
+  .ev-meta { display: flex; gap: 10px; font-size: 12px; color: var(--text-secondary); flex-wrap: wrap; }
+  .ev-meta i { font-size: 13px; vertical-align: -1px; margin-right: 2px; }
+  .card-actions { display: flex; gap: 4px; align-items: center; margin-top: 7px; }
+  .badge {
+    display: inline-block; padding: 2px 8px;
+    border-radius: 10px; font-size: 11px; font-weight: 500;
+  }
+  .btn-icon {
+    padding: 3px 8px; border-radius: var(--radius-md); cursor: pointer;
+    background: transparent; border: 0.5px solid transparent;
+    font-size: 12px; transition: all .12s; font-family: inherit;
+    display: flex; align-items: center; gap: 3px; color: var(--text-secondary);
+  }
+  .btn-icon:hover { border-color: var(--border-strong); background: var(--bg-secondary); }
+  .btn-icon.danger { color: #A32D2D; }
+  .btn-icon.danger:hover { background: #FCEBEB; border-color: #F09595; }
+  .empty {
+    padding: 40px 16px; text-align: center;
+    color: var(--text-secondary); font-size: 13px;
+  }
+  .empty i { font-size: 28px; display: block; margin-bottom: 10px; opacity: .4; }
+
+  /* ── Map ── */
+  #map { width: 100%; height: 100%; z-index: 1; }
+
+  /* Leaflet popup custom */
+  .leaflet-popup-content-wrapper {
+    border-radius: var(--radius-md) !important;
+    border: 0.5px solid var(--border-strong) !important;
+    box-shadow: 0 4px 16px rgba(0,0,0,0.12) !important;
+    padding: 0 !important;
+  }
+  .leaflet-popup-content { margin: 0 !important; }
+  .popup-inner { padding: 12px 14px; font-family: -apple-system, sans-serif; }
+  .popup-title { font-size: 14px; font-weight: 600; margin-bottom: 4px; color: #1a1a19; }
+  .popup-meta { font-size: 12px; color: #6b6b68; line-height: 1.7; }
+  .popup-badge {
+    display: inline-block; padding: 2px 8px; border-radius: 10px;
+    font-size: 11px; font-weight: 500; margin-top: 6px;
+  }
+  .popup-actions { display: flex; gap: 6px; margin-top: 10px; padding-top: 10px; border-top: 0.5px solid #e0e0dc; }
+  .popup-btn {
+    flex: 1; padding: 5px 0; border-radius: 6px; font-size: 12px;
+    cursor: pointer; border: 0.5px solid #d0d0cc; background: #fff;
+    font-family: inherit; transition: background .12s; text-align: center;
+  }
+  .popup-btn:hover { background: #f4f4f2; }
+  .popup-btn.del { color: #A32D2D; border-color: #F09595; }
+  .popup-btn.del:hover { background: #FCEBEB; }
+
+  /* Custom marker pin */
+  .pin-marker {
+    width: 32px; height: 40px; position: relative;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .pin-marker svg { width: 32px; height: 40px; }
+
+  /* ── Modal ── */
+  .modal-bg {
+    position: fixed; inset: 0; background: rgba(0,0,0,0.4);
+    z-index: 2000; display: none; align-items: center; justify-content: center; padding: 16px;
+  }
+  .modal-bg.open { display: flex; }
+  .modal {
+    background: var(--bg-primary); border-radius: var(--radius-lg);
+    padding: 24px; width: 500px; max-width: 100%;
+    border: 0.5px solid var(--border); max-height: 90dvh; overflow-y: auto;
+  }
+  .modal h2 { font-size: 16px; font-weight: 600; margin-bottom: 18px; }
+  .form-row { margin-bottom: 13px; }
+  .form-row label { display: block; font-size: 12px; color: var(--text-secondary); margin-bottom: 4px; }
+  .form-row input, .form-row select, .form-row textarea {
+    width: 100%; padding: 8px 10px; border-radius: var(--radius-md); font-size: 13px;
+    border: 0.5px solid var(--border-strong);
+    background: var(--bg-secondary); color: var(--text-primary);
+    font-family: inherit; outline: none; transition: border-color .15s;
+  }
+  .form-row input:focus, .form-row select:focus, .form-row textarea:focus { border-color: var(--blue); }
+  .form-row textarea { resize: vertical; min-height: 72px; }
+  .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .coords-hint {
+    font-size: 11px; color: var(--text-secondary); margin-top: 4px;
+    display: flex; align-items: center; gap: 4px;
+  }
+  .coords-hint i { font-size: 12px; color: var(--blue); }
+  .modal-btns { display: flex; justify-content: flex-end; gap: 8px; margin-top: 20px; }
+  .btn-cancel {
+    padding: 8px 16px; border-radius: var(--radius-md); font-size: 13px;
+    cursor: pointer; background: transparent; border: 0.5px solid var(--border-strong);
+    color: var(--text-primary); font-family: inherit;
+  }
+  .btn-cancel:hover { background: var(--bg-secondary); }
+  .btn-save {
+    padding: 8px 18px; border-radius: var(--radius-md); font-size: 13px;
+    cursor: pointer; background: var(--blue); color: #fff;
+    border: none; font-weight: 500; font-family: inherit; transition: background .15s;
+  }
+  .btn-save:hover { background: var(--blue-dark); }
+
+  /* Map click hint */
+  .map-hint-banner {
+    position: absolute; bottom: 16px; left: 50%; transform: translateX(-50%);
+    background: var(--bg-primary); border: 0.5px solid var(--border-strong);
+    border-radius: 20px; padding: 6px 14px; font-size: 12px;
+    color: var(--text-secondary); z-index: 500; pointer-events: none;
+    white-space: nowrap;
+  }
+
+  .map-wrap { position: relative; flex: 1; overflow: hidden; }
+
+  @media (max-width: 680px) {
+    .main { grid-template-columns: 1fr; grid-template-rows: 45% 55%; }
+    .sidebar { border-right: none; border-bottom: 0.5px solid var(--border); }
+    .brand small { display: none; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+
+  <!-- Topbar -->
+  <div class="topbar">
+    <div class="brand">
+      <div class="brand-icon"><i class="ti ti-map-pin" aria-hidden="true"></i></div>
+      <div>
+        <h1>CityEvents</h1>
+        <small>Playa del Carmen, Q.Roo</small>
+      </div>
+    </div>
+    <div class="search-wrap">
+      <i class="ti ti-search search-icon" aria-hidden="true"></i>
+      <input type="text" id="search-input" placeholder="Buscar eventos..." aria-label="Buscar eventos">
+    </div>
+    <button class="btn-add" onclick="openModal()">
+      <i class="ti ti-plus" aria-hidden="true"></i> Agregar evento
+    </button>
+  </div>
+
+  <!-- Filters -->
+  <div class="filters">
+    <span class="filter-label">Categoría:</span>
+    <button class="chip active" onclick="setCategory(this,'all')">Todos</button>
+    <button class="chip" onclick="setCategory(this,'musica')">🎵 Música</button>
+    <button class="chip" onclick="setCategory(this,'cultura')">🎨 Cultura</button>
+    <button class="chip" onclick="setCategory(this,'deporte')">⚽ Deporte</button>
+    <button class="chip" onclick="setCategory(this,'gastronomia')">🍽️ Gastronomía</button>
+    <button class="chip" onclick="setCategory(this,'familia')">👨‍👩‍👧 Familia</button>
+    <span class="filter-label" style="margin-left:6px">Fecha:</span>
+    <input type="date" class="date-input" id="date-filter" aria-label="Filtrar por fecha">
+    <button class="chip" onclick="clearDate()">✕ limpiar</button>
+  </div>
+
+  <!-- Main -->
+  <div class="main">
+    <div class="sidebar">
+      <div class="sidebar-header">
+        <strong>Eventos</strong>
+        <span id="event-count"></span>
+      </div>
+      <div class="event-list" id="event-list"></div>
+    </div>
+
+    <div class="map-wrap">
+      <div id="map"></div>
+      <div class="map-hint-banner">
+        <i class="ti ti-click" style="vertical-align:-2px;margin-right:4px"></i>
+        Haz clic en el mapa para posicionar un nuevo evento
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Modal -->
+<div class="modal-bg" id="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+  <div class="modal">
+    <h2 id="modal-title">Nuevo evento</h2>
+    <div class="form-row">
+      <label for="f-name">Nombre del evento *</label>
+      <input type="text" id="f-name" placeholder="Ej: Festival de la Quinta">
+    </div>
+    <div class="form-grid">
+      <div class="form-row">
+        <label for="f-cat">Categoría</label>
+        <select id="f-cat">
+          <option value="musica">🎵 Música</option>
+          <option value="cultura">🎨 Cultura</option>
+          <option value="deporte">⚽ Deporte</option>
+          <option value="gastronomia">🍽️ Gastronomía</option>
+          <option value="familia">👨‍👩‍👧 Familia</option>
+        </select>
+      </div>
+      <div class="form-row">
+        <label for="f-date">Fecha</label>
+        <input type="date" id="f-date">
+      </div>
+    </div>
+    <div class="form-grid">
+      <div class="form-row">
+        <label for="f-time">Hora</label>
+        <input type="time" id="f-time" value="18:00">
+      </div>
+      <div class="form-row">
+        <label for="f-place">Lugar</label>
+        <input type="text" id="f-place" placeholder="Ej: La Quinta Avenida">
+      </div>
+    </div>
+    <div class="form-row">
+      <label for="f-desc">Descripción</label>
+      <textarea id="f-desc" placeholder="Detalles del evento..."></textarea>
+    </div>
+    <div class="form-grid">
+      <div class="form-row">
+        <label for="f-lat">Latitud</label>
+        <input type="number" id="f-lat" step="0.000001" value="20.6296">
+      </div>
+      <div class="form-row">
+        <label for="f-lng">Longitud</label>
+        <input type="number" id="f-lng" step="0.000001" value="-87.0739">
+      </div>
+    </div>
+    <div class="coords-hint">
+      <i class="ti ti-info-circle" aria-hidden="true"></i>
+      Las coordenadas se llenan automáticamente al hacer clic en el mapa
+    </div>
+    <div class="modal-btns">
+      <button class="btn-cancel" onclick="closeModal()">Cancelar</button>
+      <button class="btn-save" onclick="saveEvent()">Guardar evento</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// ── Datos ──────────────────────────────────────────────────────────────────
+const CAT_COLORS = {
+  musica:      '#0e7fa8',
+  cultura:     '#993556',
+  deporte:     '#3B6D11',
+  gastronomia: '#BA7517',
+  familia:     '#533AB7'
+};
+const CAT_BG = {
+  musica:'#e0f4fb', cultura:'#FBEAF0', deporte:'#EAF3DE',
+  gastronomia:'#FAEEDA', familia:'#EEEDFE'
+};
+const CAT_TEXT = {
+  musica:'#0a6285', cultura:'#72243E', deporte:'#27500A',
+  gastronomia:'#633806', familia:'#3C3489'
+};
+const CAT_LABEL = {
+  musica:'Música', cultura:'Cultura', deporte:'Deporte',
+  gastronomia:'Gastronomía', familia:'Familia'
+};
+const CAT_EMOJI = {
+  musica:'🎵', cultura:'🎨', deporte:'⚽', gastronomia:'🍽️', familia:'👨‍👩‍👧'
+};
+
+const STORAGE_KEY = 'cityevents_pdc';
+const DEFAULT_EVENTS = [
+  {id:1, name:'Festival de la Quinta', cat:'musica', date:'2026-05-15', time:'19:00', place:'La Quinta Avenida', desc:'Noche de música en vivo con artistas locales a lo largo de la 5ta Av.', lat:20.6275, lng:-87.0802},
+  {id:2, name:'Exposición Arte Maya Contemporáneo', cat:'cultura', date:'2026-05-17', time:'10:00', place:'Centro Cultural', desc:'Obras de artistas mayas que fusionan técnicas ancestrales con arte moderno.', lat:20.6296, lng:-87.0795},
+  {id:3, name:'Torneo de Voleibol de Playa', cat:'deporte', date:'2026-05-18', time:'09:00', place:'Playa Mamitas', desc:'Competencia amateur de voleibol en la playa, abierta a todos.', lat:20.6312, lng:-87.0718},
+  {id:4, name:'Feria Gastronómica del Caribe', cat:'gastronomia', date:'2026-05-20', time:'12:00', place:'Parque Los Fundadores', desc:'Chefs de la región presentan platillos tradicionales y de fusión caribeña.', lat:20.6283, lng:-87.0807},
+  {id:5, name:'Cine al Aire Libre', cat:'familia', date:'2026-05-22', time:'20:00', place:'Parque La Ceiba', desc:'Proyección gratuita de películas para toda la familia bajo las estrellas.', lat:20.6258, lng:-87.0775},
+  {id:6, name:'Noche de Salsa y Cumbia', cat:'musica', date:'2026-05-24', time:'21:00', place:'Coralina Beach Club', desc:'Orquesta en vivo con clases de salsa para principiantes incluidas.', lat:20.6330, lng:-87.0730},
+];
+
+function loadEvents() {
+  try {
+    const saved = localStorage.getItem(STORAGE_KEY);
+    if (saved) return JSON.parse(saved);
+  } catch(e) {}
+  return DEFAULT_EVENTS.map(e => ({...e}));
+}
+function saveToStorage() {
+  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(events)); } catch(e) {}
+}
+
+let events = loadEvents();
+let nextId = events.length ? Math.max(...events.map(e => e.id)) + 1 : 1;
+let activeCategory = 'all';
+let selectedId = null;
+let editingId = null;
+let markers = {};  // id → leaflet marker
+
+// ── Mapa ───────────────────────────────────────────────────────────────────
+const map = L.map('map', {
+  center: [20.6296, -87.0739],
+  zoom: 15,
+  zoomControl: true,
+});
+
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+  attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
+  maxZoom: 19,
+}).addTo(map);
+
+// Clic en el mapa → abrir modal con coords
+map.on('click', function(e) {
+  openModal(e.latlng.lat, e.latlng.lng);
+});
+
+function makePinIcon(cat, selected) {
+  const color = CAT_COLORS[cat] || '#555';
+  const size = selected ? 40 : 32;
+  const svg = `<svg width="${size}" height="${Math.round(size*1.28)}" viewBox="0 0 32 41" xmlns="http://www.w3.org/2000/svg">
+    <path d="M16 0C9.373 0 4 5.596 4 12.5c0 9.375 12 28.5 12 28.5s12-19.125 12-28.5C28 5.596 22.627 0 16 0z"
+      fill="${color}" stroke="white" stroke-width="2"/>
+    <circle cx="16" cy="13" r="5.5" fill="white" opacity="0.9"/>
+  </svg>`;
+  return L.divIcon({
+    html: svg,
+    className: '',
+    iconSize: [size, Math.round(size * 1.28)],
+    iconAnchor: [size / 2, Math.round(size * 1.28)],
+    popupAnchor: [0, -Math.round(size * 1.28)],
+  });
+}
+
+function buildPopupHTML(e) {
+  return `<div class="popup-inner">
+    <div class="popup-title">${escHtml(e.name)}</div>
+    <div class="popup-meta">
+      <i class="ti ti-calendar" style="font-size:12px;vertical-align:-1px"></i>
+      ${fmtDate(e.date)}${e.time ? ' · ' + e.time : ''}<br>
+      ${e.place ? `<i class="ti ti-map-pin" style="font-size:12px;vertical-align:-1px"></i> ${escHtml(e.place)}<br>` : ''}
+      ${e.desc ? `<span style="opacity:.8">${escHtml(e.desc)}</span>` : ''}
+    </div>
+    <span class="popup-badge" style="background:${CAT_BG[e.cat]};color:${CAT_TEXT[e.cat]}">
+      ${CAT_EMOJI[e.cat]} ${CAT_LABEL[e.cat]}
+    </span>
+    <div class="popup-actions">
+      <button class="popup-btn" onclick="editEvent(${e.id});map.closePopup()">
+        <i class="ti ti-edit" style="font-size:12px;vertical-align:-1px"></i> Editar
+      </button>
+      <button class="popup-btn del" onclick="deleteEvent(${e.id})">
+        <i class="ti ti-trash" style="font-size:12px;vertical-align:-1px"></i> Eliminar
+      </button>
+    </div>
+  </div>`;
+}
+
+function addMarker(e) {
+  const marker = L.marker([e.lat, e.lng], { icon: makePinIcon(e.cat, false) })
+    .addTo(map)
+    .bindPopup(buildPopupHTML(e), { maxWidth: 260, minWidth: 220 });
+
+  marker.on('click', () => {
+    selectEvent(e.id);
+  });
+
+  markers[e.id] = marker;
+}
+
+function removeMarker(id) {
+  if (markers[id]) { map.removeLayer(markers[id]); delete markers[id]; }
+}
+
+function refreshMarkers() {
+  const filteredIds = new Set(getFiltered().map(e => e.id));
+  events.forEach(e => {
+    if (markers[e.id]) {
+      const op = filteredIds.has(e.id) ? 1 : 0.25;
+      markers[e.id].setOpacity(op);
+      markers[e.id].setIcon(makePinIcon(e.cat, e.id === selectedId));
+      markers[e.id].setPopupContent(buildPopupHTML(e));
+    }
+  });
+}
+
+// ── Helpers ────────────────────────────────────────────────────────────────
+function fmtDate(d) {
+  if (!d) return '';
+  const [y, m, day] = d.split('-');
+  const months = ['Ene','Feb','Mar','Abr','May','Jun','Jul','Ago','Sep','Oct','Nov','Dic'];
+  return `${parseInt(day)} ${months[+m-1]} ${y}`;
+}
+
+function escHtml(str) {
+  return String(str || '').replace(/&/g,'&amp;').replace(/</g,'&lt;')
+    .replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+function getFiltered() {
+  const q = document.getElementById('search-input').value.toLowerCase().trim();
+  const df = document.getElementById('date-filter').value;
+  return events.filter(e => {
+    const matchQ = !q || e.name.toLowerCase().includes(q)
+      || (e.place||'').toLowerCase().includes(q)
+      || (e.desc||'').toLowerCase().includes(q);
+    const matchCat = activeCategory === 'all' || e.cat === activeCategory;
+    const matchDate = !df || e.date === df;
+    return matchQ && matchCat && matchDate;
+  });
+}
+
+// ── Render ─────────────────────────────────────────────────────────────────
+function render() {
+  const filtered = getFiltered();
+  document.getElementById('event-count').textContent =
+    `${filtered.length} evento${filtered.length !== 1 ? 's' : ''}`;
+
+  const list = document.getElementById('event-list');
+  if (!filtered.length) {
+    list.innerHTML = `<div class="empty"><i class="ti ti-calendar-off"></i>No hay eventos que coincidan</div>`;
+  } else {
+    list.innerHTML = filtered.map(e => `
+      <div class="event-card${selectedId === e.id ? ' selected' : ''}" onclick="selectEvent(${e.id})">
+        <div class="title-row">
+          <span class="cat-dot" style="background:${CAT_COLORS[e.cat]}"></span>
+          <span class="ev-title">${escHtml(e.name)}</span>
+        </div>
+        <div class="ev-meta">
+          <span><i class="ti ti-calendar" aria-hidden="true"></i>${fmtDate(e.date)}${e.time?' · '+e.time:''}</span>
+          ${e.place?`<span><i class="ti ti-map-pin" aria-hidden="true"></i>${escHtml(e.place)}</span>`:''}
+        </div>
+        <div class="card-actions">
+          <span class="badge" style="background:${CAT_BG[e.cat]};color:${CAT_TEXT[e.cat]}">${CAT_EMOJI[e.cat]} ${CAT_LABEL[e.cat]}</span>
+          <button class="btn-icon" style="margin-left:auto" onclick="event.stopPropagation();editEvent(${e.id})" aria-label="Editar">
+            <i class="ti ti-edit" aria-hidden="true"></i> Editar
+          </button>
+          <button class="btn-icon danger" onclick="event.stopPropagation();deleteEvent(${e.id})" aria-label="Eliminar">
+            <i class="ti ti-trash" aria-hidden="true"></i>
+          </button>
+        </div>
+      </div>
+    `).join('');
+  }
+
+  refreshMarkers();
+}
+
+// ── Interacción ────────────────────────────────────────────────────────────
+function selectEvent(id) {
+  selectedId = selectedId === id ? null : id;
+  render();
+
+  if (selectedId) {
+    const e = events.find(x => x.id === selectedId);
+    if (e && markers[e.id]) {
+      map.setView([e.lat, e.lng], Math.max(map.getZoom(), 16), { animate: true });
+      markers[e.id].openPopup();
+    }
+    const card = document.querySelector('.event-card.selected');
+    if (card) card.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }
+}
+
+function setCategory(el, cat) {
+  document.querySelectorAll('.chip').forEach(c => c.classList.remove('active'));
+  el.classList.add('active');
+  activeCategory = cat;
+  render();
+}
+
+function clearDate() {
+  document.getElementById('date-filter').value = '';
+  render();
+}
+
+// ── Modal ──────────────────────────────────────────────────────────────────
+function openModal(lat, lng) {
+  editingId = null;
+  document.getElementById('modal-title').textContent = 'Nuevo evento';
+  document.getElementById('f-name').value = '';
+  document.getElementById('f-cat').value = 'musica';
+  document.getElementById('f-date').value = '';
+  document.getElementById('f-time').value = '18:00';
+  document.getElementById('f-place').value = '';
+  document.getElementById('f-desc').value = '';
+  document.getElementById('f-lat').value = lat !== undefined ? lat.toFixed(6) : '20.629600';
+  document.getElementById('f-lng').value = lng !== undefined ? lng.toFixed(6) : '-87.073900';
+  document.getElementById('modal').classList.add('open');
+  setTimeout(() => document.getElementById('f-name').focus(), 80);
+}
+
+function editEvent(id) {
+  const e = events.find(x => x.id === id);
+  if (!e) return;
+  editingId = id;
+  document.getElementById('modal-title').textContent = 'Editar evento';
+  document.getElementById('f-name').value = e.name;
+  document.getElementById('f-cat').value = e.cat;
+  document.getElementById('f-date').value = e.date || '';
+  document.getElementById('f-time').value = e.time || '18:00';
+  document.getElementById('f-place').value = e.place || '';
+  document.getElementById('f-desc').value = e.desc || '';
+  document.getElementById('f-lat').value = e.lat.toFixed(6);
+  document.getElementById('f-lng').value = e.lng.toFixed(6);
+  document.getElementById('modal').classList.add('open');
+  setTimeout(() => document.getElementById('f-name').focus(), 80);
+}
+
+function closeModal() {
+  document.getElementById('modal').classList.remove('open');
+}
+
+document.getElementById('modal').addEventListener('click', e => {
+  if (e.target === document.getElementById('modal')) closeModal();
+});
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeModal(); });
+
+function saveEvent() {
+  const name = document.getElementById('f-name').value.trim();
+  if (!name) {
+    const inp = document.getElementById('f-name');
+    inp.style.borderColor = '#E24B4A';
+    inp.focus();
+    setTimeout(() => inp.style.borderColor = '', 2000);
+    return;
+  }
+  const lat = parseFloat(document.getElementById('f-lat').value) || 20.6296;
+  const lng = parseFloat(document.getElementById('f-lng').value) || -87.0739;
+  const ev = {
+    name,
+    cat: document.getElementById('f-cat').value,
+    date: document.getElementById('f-date').value,
+    time: document.getElementById('f-time').value,
+    place: document.getElementById('f-place').value.trim(),
+    desc: document.getElementById('f-desc').value.trim(),
+    lat, lng,
+  };
+
+  if (editingId) {
+    const idx = events.findIndex(x => x.id === editingId);
+    removeMarker(editingId);
+    ev.id = editingId;
+    events[idx] = ev;
+    addMarker(ev);
+  } else {
+    ev.id = nextId++;
+    events.push(ev);
+    addMarker(ev);
+  }
+
+  saveToStorage();
+  closeModal();
+  render();
+}
+
+function deleteEvent(id) {
+  if (!confirm('¿Eliminar este evento?')) return;
+  map.closePopup();
+  removeMarker(id);
+  events = events.filter(e => e.id !== id);
+  if (selectedId === id) selectedId = null;
+  saveToStorage();
+  render();
+}
+
+// ── Inicializar ────────────────────────────────────────────────────────────
+document.getElementById('search-input').addEventListener('input', render);
+document.getElementById('date-filter').addEventListener('change', render);
+
+events.forEach(e => addMarker(e));
+render();
+</script>
+</body>
+</html>
